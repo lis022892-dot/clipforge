@@ -15,6 +15,8 @@ With `render`, it goes further and **cuts the real video files for you**
 > ClipForge works only on media and transcripts you provide. It downloads,
 > scrapes and uploads nothing, and never modifies your source video.
 
+> **Part of the Forge series** — before shooting, plan the storyboard with [PromptForge AI](https://github.com/lis022892-dot/promptforge-ai).
+
 ## The full workflow
 
 ```
