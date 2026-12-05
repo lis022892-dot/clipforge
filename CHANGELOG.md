@@ -1,11 +1,18 @@
 # Changelog
 
+## 0.2.0 — 2026-12-05
+
+- **New: `clipforge render`** — plan and cut real video files with ffmpeg:
+  one MP4 per clip, optional stitched `compilation.mp4`, plan saved alongside.
+- **New input: Whisper JSON** — faster-whisper / whisper.cpp segment JSON is
+  auto-detected and parsed, alongside SRT, timestamped text and plain text.
+- **New: `--min-score`** quality floor for `plan` and `render`.
+- Full operation guide (`docs/USAGE.md`) and a workflow-first README.
+- 18 tests, including a real ffmpeg render round-trip.
+
 ## 0.1.0 — 2026-12-05
-- Transcript parsing: SRT, timestamped text, plain text (speaking-rate timing).
-- Hook scoring (bilingual EN/中文 signals: hard numbers, questions, superlatives,
-  contrast turns, how-to, value/saving, emotional charge, viewer address).
-- Ranked non-overlapping clip windows (15–60s by default) with hook line,
-  title, post caption and "why it works" reasons.
-- Exporters: Markdown plan, JSON, CSV, compilation SRT (clips retimed back-to-back).
-- MCP server (stdio JSON-RPC) with `plan_clips` and `clips_compilation_srt`.
-- Zero dependencies; Python 3.10+ standard library only.
+
+- Initial release: transcript parsing (SRT / timestamped / plain text with
+  speaking-rate estimates), bilingual hook scoring, ranked non-overlapping
+  clip windows, Markdown/JSON/CSV/compilation-SRT exports, MCP server
+  (`plan_clips`, `clips_compilation_srt`).
