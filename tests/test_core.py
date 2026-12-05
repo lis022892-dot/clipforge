@@ -1,0 +1,54 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
+
+from clipforge.core import (parse_srt, parse_timestamped, parse_plain,
+                            parse_transcript, score_segment, plan_clips)
+
+SRT = (Path(__file__).parent.parent / "examples" / "sample.srt").read_text(encoding="utf-8")
+
+
+def test_parse_srt_segments():
+    segs = parse_srt(SRT)
+    assert len(segs) == 12
+    assert segs[0].start == 0.0 and segs[0].end == 6.0
+    assert "tiny model" in segs[0].text
+
+
+def test_parse_timestamped():
+    segs = parse_timestamped("[00:00] hello there friend\n[00:10] second line here now\n")
+    assert len(segs) == 2
+    assert segs[0].end == 10.0
+
+
+def test_parse_plain_estimates_time():
+    segs = parse_plain("One sentence here. Another sentence follows it now.")
+    assert len(segs) == 2
+    assert segs[1].start > 0
+
+
+def test_parse_transcript_autodetects_srt():
+    assert len(parse_transcript(SRT)) == 12
+
+
+def test_number_segment_scores_high():
+    strong, why = score_segment("The shocking number: 149 beats 127, and it is free.")
+    weak, _ = score_segment("So yeah, um, anyway.")
+    assert strong > weak
+    assert "hard number" in why
+
+
+def test_plan_returns_ranked_non_overlapping():
+    clips = plan_clips(parse_srt(SRT), top=3, min_seconds=15, max_seconds=60)
+    assert 1 <= len(clips) <= 3
+    windows = sorted((c.start, c.end) for c in clips)
+    for (s1, e1), (s2, e2) in zip(windows, windows[1:]):
+        assert s2 >= e1 - 0.01
+    for c in clips:
+        assert 15 <= c.seconds <= 60
+        assert c.title and c.caption and c.hook
+
+
+def test_plan_empty_input():
+    assert plan_clips([], top=3) == []
