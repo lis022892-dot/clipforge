@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clipforge"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local-first clip planner: turn a long video transcript into ranked short-clip candidates with hooks, titles, captions and a compilation SRT. No API key, zero dependencies."
 readme = "README.md"
 requires-python = ">=3.10"
