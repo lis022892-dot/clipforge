@@ -1,102 +1,109 @@
 # ClipForge 🔪
 
-**Local-first clip planner: turn a long video's transcript into ranked short-clip candidates — hook line, title, post caption and a ready-to-cut compilation SRT.**
-No API key. No network. No model download. Pure Python standard library.
+[![CI](https://github.com/lis022892-dot/clipforge/actions/workflows/ci.yml/badge.svg)](https://github.com/lis022892-dot/clipforge/actions/workflows/ci.yml)
 
-把长视频的字幕稿丢进来，它按“钩子强度”挑出最值得切成短视频的片段：起止时间、标题、发布文案一并给齐。
+**Turn one long video into a week of shorts — plan them, then actually cut them.**
 
-![CI](https://github.com/lis022892-dot/clipforge/actions/workflows/ci.yml/badge.svg)
+ClipForge reads a long video's transcript, scores every passage for short-form
+hook potential (hard numbers, questions, contrast turns, how-tos, savings,
+emotional charge), and produces a ranked, non-overlapping clip plan with a
+hook line, title, post caption and "why it works" reasons for each clip.
+With `render`, it goes further and **cuts the real video files for you**
+(via your system ffmpeg). Local-first, zero Python dependencies, bilingual
+(English + Chinese) out of the box.
 
-## Why this, why now (Dec 2026)
+> ClipForge works only on media and transcripts you provide. It downloads,
+> scrapes and uploads nothing, and never modifies your source video.
 
-AI video repurposing is one of the fastest-growing corners of GitHub — clip
-tools gained ~57% in ten days in December 2026 — but the popular ones are
-cloud services that want your footage and a subscription. ClipForge is the
-local-first take: it never touches your video at all. It reads the
-**transcript** (SRT, timestamped text, or plain script), scores every
-sentence for hook strength, and hands you a cutting plan you can execute in
-any editor in minutes.
+## The full workflow
 
-## Features
+```
+1. Get a transcript      2. Plan            3. Review / export        4. Cut            5. Post
+─────────────────────    ───────────────    ──────────────────────    ──────────────    ─────────────
+YouTube Studio           clipforge plan     Markdown plan             clipforge render  title +
+captions download,       ranks the best     JSON / CSV for            cuts clip-01.mp4  caption from
+Whisper / faster-        15–60s windows     spreadsheets,             … per clip, plus  the plan,
+whisper JSON, or         that never         compilation SRT           compilation.mp4 hashtags
+your own SRT             overlap            for your editor           if you ask      included
+```
 
-- 🎬 **Clip planner** — ranked, non-overlapping windows (15–60s by default),
-  each with start/end, duration and hook score
-- 🪝 **Hook scoring, bilingual (EN / 中文)** — hard numbers, questions,
-  superlatives, contrast turns, how-to signals, value/saving, emotional
-  charge, direct viewer address; every clip lists *why* it scored
-- ✍️ **Titles & post captions** generated per clip, ready to paste
-- 🎞️ **Compilation SRT** — all clips retimed back-to-back into one valid
-  SRT, so a compilation cut is a single import in your editor
-- 📤 **Exports** — Markdown plan, JSON, CSV shot list, compilation SRT
-- 🔌 **MCP server** — 2 tools (`plan_clips`, `clips_compilation_srt`) over
-  stdio JSON-RPC, ready for any MCP client
-- 📦 **Zero dependencies** — Python 3.10+ standard library only
-
-## Quick start
+## Install
 
 ```bash
-pip install -e .
-
-# 1) Plan clips from subtitles
-clipforge plan examples/sample.srt --top 5
-
-# 2) Other formats
-clipforge plan examples/sample.srt --format srt
-clipforge plan examples/sample.srt --format json
-
-# 3) Plain script, custom window
-clipforge plan script.txt --min 20 --max 45 --top 3
-
-# 4) Run as an MCP server
-clipforge mcp
+pip install git+https://github.com/lis022892-dot/clipforge
+# optional, only needed for `render`: install ffmpeg (https://ffmpeg.org/download.html)
 ```
 
-Full guide: [docs/USAGE.md](docs/USAGE.md)
+Requires Python 3.10+. No third-party Python packages.
 
-MCP client config:
-```json
-{
-  "mcpServers": {
-    "clipforge": { "command": "clipforge", "args": ["mcp"] }
-  }
-}
-```
+## Step 1 — get a transcript (any one of these)
 
-## Example output (abridged)
+| Source | Format ClipForge accepts |
+|---|---|
+| YouTube Studio → Subtitles → Download | `.srt` |
+| Whisper / faster-whisper / whisper.cpp | its `.json` output (segments with start/end/text) |
+| Your editor's caption export | `.srt` |
+| A text file with `[00:12]` or `00:12` line starts | timestamped text |
+| A plain script with no timing at all | plain text — timing is estimated from speaking rate (EN ≈ 2.5 words/s, CJK ≈ 4 chars/s) |
 
-```text
-| # | Window | Seconds | Score | Title |
-|---|--------|---------|-------|-------|
-| 1 | 00:14–00:48 | 34.0 | 18.5 | Here is the shocking number: the 3B active model scored 149… |
-- Hook: Here is the shocking number: the 3B active model scored 149, while the giant scored 127.
-- Why it works: hard number, emotional charge, contrast turn, how-to / lesson
-```
+## Step 2 — plan the clips
 
-## Safety & legality
-
-- **Your content only**: ClipForge plans cuts of transcripts *you* provide.
-  It downloads nothing, scrapes nothing, and uploads nothing.
-- It does not repost, watermark-remove, or redistribute anyone's video —
-  it outputs timestamps and text, not media.
-- All sample content is original. MIT licensed — use it, fork it, ship it.
-
-## Roadmap
-
-- [ ] Word-level timing input (Whisper JSON) for frame-accurate windows
-- [ ] Optional OpenAI-compatible endpoint for richer titles (bring your own key, off by default)
-- [ ] HTML clip-plan preview page
-
-## Contributing
-
-Run the tests before you push:
 ```bash
+clipforge plan talk.srt                      # ranked Markdown plan
+clipforge plan talk.srt --top 3              # keep only the best 3
+clipforge plan talk.srt --min 20 --max 45    # custom window length
+clipforge plan talk.srt --min-score 20       # drop weak clips
+clipforge plan talk.srt --format json        # md | json | csv | srt
+```
+
+The `srt` format is a *compilation subtitle*: all chosen clips retimed
+back-to-back, ready to import into Premiere / CapCut / DaVinci next to a
+stitched cut.
+
+## Step 3 — cut the real video
+
+```bash
+clipforge render talk.mp4 talk.srt --top 3 --out clips/
+clipforge render talk.mp4 talk.srt --top 3 --out clips/ --join
+```
+
+Produces in `clips/`:
+
+- `clip-01.mp4`, `clip-02.mp4`, … — one file per planned clip, cut at the
+  exact planned timestamps (re-encoded, so cuts are frame-accurate)
+- `compilation.mp4` — with `--join`, all clips stitched in ranked order
+- `clip-plan.md` — the plan that produced them (titles + captions inside)
+
+## Step 4 — post
+
+Each clip in the plan already carries a title and a ready-to-paste caption
+with hashtags. Post the files from step 3 with the text from the plan.
+
+## MCP server (for AI agents)
+
+```bash
+clipforge mcp    # stdio JSON-RPC
+```
+
+Tools: `plan_clips` (transcript text → ranked clip plan as JSON) and
+`clips_compilation_srt` (→ compilation subtitle). Works with Claude Code,
+Cursor and other MCP clients.
+
+## Honest limitations
+
+- Hook scoring is transparent heuristics, not a neural model — it is fast,
+  offline and explainable, and it will sometimes rank a merely-good line
+  above a great one. The reasons column tells you *why* each clip scored,
+  so you can overrule it in seconds.
+- Plain-text timing is an estimate from average speaking rates.
+- `render` needs a system ffmpeg; planning and MCP work without it.
+
+## Development
+
+```bash
+pip install -e . pytest
 python -m pytest tests/ -q
 ```
 
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md). Current version: **0.1.0**.
-
-## License
-
-MIT © 2026 ClipForge Contributors
+MIT licensed. See [docs/USAGE.md](docs/USAGE.md) for the full operation
+guide and [CHANGELOG.md](CHANGELOG.md) for release notes.
