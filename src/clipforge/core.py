@@ -6,6 +6,7 @@ candidates with hook lines, titles and posting captions.
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -91,7 +92,24 @@ def parse_plain(text: str) -> list[Segment]:
     return segs
 
 
+def parse_whisper_json(text: str) -> list[Segment]:
+    """Parse faster-whisper / whisper.cpp JSON: {"segments": [{start, end, text}]}."""
+    data = json.loads(text)
+    segs = []
+    for item in data.get("segments", []):
+        t = str(item.get("text", "")).strip()
+        if t:
+            segs.append(Segment(float(item["start"]), float(item["end"]), t))
+    return segs
+
+
 def parse_transcript(text: str) -> list[Segment]:
+    stripped = text.lstrip()
+    if stripped.startswith("{"):
+        try:
+            return parse_whisper_json(stripped)
+        except (ValueError, KeyError, TypeError):
+            pass
     if "-->" in text:
         return parse_srt(text)
     if any(_TS_LINE.match(ln) for ln in text.splitlines() if ln.strip()):
@@ -158,7 +176,8 @@ def _title_from(text: str) -> str:
 
 
 def plan_clips(segments: list[Segment], top: int = 5,
-               min_seconds: float = 15.0, max_seconds: float = 60.0) -> list[Clip]:
+               min_seconds: float = 15.0, max_seconds: float = 60.0,
+               min_score: float = 0.0) -> list[Clip]:
     if not segments:
         return []
     scored = [score_segment(s.text) for s in segments]
@@ -182,6 +201,8 @@ def plan_clips(segments: list[Segment], top: int = 5,
     chosen: list[tuple[float, int, int, list[str]]] = []
     used: list[tuple[float, float]] = []
     for score, i, j, reasons in candidates:
+        if score < min_score:
+            continue
         s, e = segments[i].start, segments[j].end
         overlap = any(min(e, ue) - max(s, us) > 2.0 for us, ue in used)
         if overlap:
