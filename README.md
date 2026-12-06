@@ -43,7 +43,8 @@ Requires Python 3.10+. No third-party Python packages.
 | Source | Format ClipForge accepts |
 |---|---|
 | YouTube Studio → Subtitles → Download | `.srt` |
-| Whisper / faster-whisper / whisper.cpp | its `.json` output (segments with start/end/text) |
+| WhisperX (alignment + diarization) | its `.json` output — **best input**: word timings, speakers and confidence drive word-snapped cuts (see below) |
+| Whisper / faster-whisper / whisper.cpp | its `.json` output (word-level if present, else segments with start/end/text) |
 | Your editor's caption export | `.srt` |
 | A text file with `[00:12]` or `00:12` line starts | timestamped text |
 | A plain script with no timing at all | plain text — timing is estimated from speaking rate (EN ≈ 2.5 words/s, CJK ≈ 4 chars/s) |
@@ -56,7 +57,28 @@ clipforge plan talk.srt --top 3              # keep only the best 3
 clipforge plan talk.srt --min 20 --max 45    # custom window length
 clipforge plan talk.srt --min-score 20       # drop weak clips
 clipforge plan talk.srt --format json        # md | json | csv | srt
+clipforge plan talk.json --format srt --speaker-prefix   # [SPEAKER_00] cue labels
 ```
+
+### Word-timed input (WhisperX / Whisper JSON) cuts better
+
+When the transcript carries word timings, ClipForge uses them:
+
+- **Cuts snap to word boundaries** — a clip opens 0.15s before its first
+  word and closes 0.25s after its last, so no word is ever sliced in
+  half. The plan records which words anchor each boundary.
+- **Speaker changes are cut signals** — a new speaker after a ≥0.3s
+  pause is the strongest natural seam and outranks a plain pause;
+  sub-2s same-speaker fragments merge into their neighbours, and a
+  question answered by a different speaker earns a hook bonus.
+- **Confidence is respected** — words scored < 0.4 (or interpolated
+  because WhisperX could not align them) never anchor a cut; segments
+  with `avg_logprob < −1.0` keep their place but score ×0.7 and are
+  flagged `low_confidence`; a segment whose words are >30%
+  interpolated falls back to segment timing.
+- **Compilation SRT regroups words** into readable cues (hard breaks
+  on speaker/sentence/silence, soft limits on length and reading
+  speed) instead of one cue per segment.
 
 The `srt` format is a *compilation subtitle*: all chosen clips retimed
 back-to-back, ready to import into Premiere / CapCut / DaVinci next to a
@@ -71,8 +93,11 @@ clipforge render talk.mp4 talk.srt --top 3 --out clips/ --join
 
 Produces in `clips/`:
 
-- `clip-01.mp4`, `clip-02.mp4`, … — one file per planned clip, cut at the
-  exact planned timestamps (re-encoded, so cuts are frame-accurate)
+- `clip-01.mp4`, `clip-02.mp4`, … — one file per planned clip. Cuts are
+  two-pass precise (coarse keyframe seek, then a frame-accurate trim),
+  so boundaries land on the planned word edge, not the nearest keyframe.
+  A silencedetect cross-check warns on stderr when a planned boundary
+  lands inside speech — the tell-tale of transcript timing drift.
 - `compilation.mp4` — with `--join`, all clips stitched in ranked order
 - `clip-plan.md` — the plan that produced them (titles + captions inside)
 
@@ -88,8 +113,9 @@ clipforge mcp    # stdio JSON-RPC
 ```
 
 Tools: `plan_clips` (transcript text → ranked clip plan as JSON) and
-`clips_compilation_srt` (→ compilation subtitle). Works with Claude Code,
-Cursor and other MCP clients.
+`clips_compilation_srt` (→ compilation subtitle, optional
+`speaker_prefix`). Both accept WhisperX JSON text and apply the same
+word-snapping. Works with Claude Code, Cursor and other MCP clients.
 
 ## Honest limitations
 

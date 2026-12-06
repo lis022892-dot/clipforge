@@ -1,14 +1,35 @@
 """Transcript parsing + clip scoring — deterministic, offline, zero dependencies.
 
-Input: SRT subtitles, timestamped text ([mm:ss] / mm:ss lines), or plain text
-(timing estimated from speaking rate). Output: ranked, non-overlapping clip
-candidates with hook lines, titles and posting captions.
+Input: SRT subtitles, WhisperX / Whisper JSON (word-level timings,
+speakers and confidence when present), timestamped text
+([mm:ss] / mm:ss lines), or plain text (timing estimated from
+speaking rate). Output: ranked, non-overlapping clip candidates
+with hook lines, titles and posting captions. When word timings
+exist, clip boundaries snap to word edges — never mid-word — and
+speaker changes become first-class cut signals.
 """
 from __future__ import annotations
 
 import json
 import re
 from dataclasses import dataclass, field
+
+from .transcript import (
+    INTERPOLATED_FALLBACK_RATIO,
+    LOW_LOGPROB,
+    Word,
+    interpolated_ratio,
+    parse_segment_words,
+    sniff_source,
+)
+
+# Snap pads: a clip opens a breath before its first word and
+# closes a breath after its last word.
+SNAP_START_PAD = 0.15
+SNAP_END_PAD = 0.25
+SPEAKER_CHANGE_MIN_GAP = 0.3
+FRAGMENT_MAX_SECONDS = 2.0
+LOW_CONFIDENCE_FACTOR = 0.7
 
 # ---------------------------------------------------------------- parsing
 
@@ -29,10 +50,27 @@ class Segment:
     start: float
     end: float
     text: str
+    words: list[Word] = field(default_factory=list)
+    speaker: str | None = None
+    avg_logprob: float | None = None
+    source: str = "text"  # whisperx | whisper-words | segment | text
 
     @property
     def seconds(self) -> float:
         return max(0.0, self.end - self.start)
+
+    @property
+    def low_confidence(self) -> bool:
+        """Transcription the recogniser itself distrusted: hook
+        score is downweighted, the segment is flagged, never dropped."""
+        return self.avg_logprob is not None and self.avg_logprob < LOW_LOGPROB
+
+    @property
+    def word_timing_trusted(self) -> bool:
+        """May cut points snap on this segment's word timings?
+        No words, or too many interpolated ones, means segment-level
+        timing is the honest fallback."""
+        return bool(self.words) and interpolated_ratio(self.words) <= INTERPOLATED_FALLBACK_RATIO
 
 
 _SRT_BLOCK = re.compile(
@@ -93,13 +131,31 @@ def parse_plain(text: str) -> list[Segment]:
 
 
 def parse_whisper_json(text: str) -> list[Segment]:
-    """Parse faster-whisper / whisper.cpp JSON: {"segments": [{start, end, text}]}."""
+    """Parse Whisper-family JSON in three sniffed tiers:
+
+    WhisperX (words with score/speaker) → plain Whisper word JSON →
+    segment-only JSON (faster-whisper / whisper.cpp). Word timings
+    are interpolated where missing; segment text, speaker and
+    avg_logprob ride along for scoring and cut snapping."""
     data = json.loads(text)
-    segs = []
-    for item in data.get("segments", []):
+    if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
+        raise ValueError("expected an object with a 'segments' list")
+    source = sniff_source(data)
+    segs: list[Segment] = []
+    for item in data["segments"]:
         t = str(item.get("text", "")).strip()
-        if t:
-            segs.append(Segment(float(item["start"]), float(item["end"]), t))
+        words = parse_segment_words(item, source) if source != "segment" else []
+        if not t and words:
+            t = " ".join(w.text for w in words)
+        if not t:
+            continue
+        speaker = item.get("speaker") or (words[0].speaker if words else None)
+        logprob = item.get("avg_logprob")
+        segs.append(Segment(
+            float(item["start"]), float(item["end"]), t,
+            words=words, speaker=speaker,
+            avg_logprob=float(logprob) if logprob is not None else None,
+            source=source))
     return segs
 
 
@@ -159,6 +215,14 @@ class Clip:
     caption: str
     reasons: list[str] = field(default_factory=list)
     segments: list[Segment] = field(default_factory=list)
+    # Word-snapping record: which words anchor the boundaries
+    # (None when the input had no trusted word timings).
+    snapped: bool = False
+    start_word: str | None = None
+    end_word: str | None = None
+    segment_start: float | None = None  # pre-snap segment boundaries
+    segment_end: float | None = None
+    low_confidence: bool = False
 
     @property
     def seconds(self) -> float:
@@ -175,12 +239,126 @@ def _title_from(text: str) -> str:
     return (t[:77] + "…") if len(t) > 78 else t
 
 
+def _merge_fragments(segments: list[Segment]) -> list[Segment]:
+    """Same-speaker fragments under 2s merge into their neighbours.
+
+    A diarized "yeah" or half-sentence should not become its own
+    planning unit: it joins the previous segment when the speaker
+    matches, else the next one when that matches. Fragments whose
+    neighbours are both other speakers (a real interjection) stay.
+    Segments without speaker info pass through untouched."""
+    if not any(s.speaker for s in segments):
+        return segments
+    merged: list[Segment] = []
+    pending: Segment | None = None  # fragment waiting for a same-speaker next
+
+    def absorb(dst: Segment, src: Segment, *, prepend: bool = False) -> Segment:
+        words = (src.words + dst.words) if prepend else (dst.words + src.words)
+        text = f"{src.text} {dst.text}" if prepend else f"{dst.text} {src.text}"
+        logprob = dst.avg_logprob
+        if dst.avg_logprob is not None and src.avg_logprob is not None:
+            total = dst.seconds + src.seconds
+            logprob = ((dst.avg_logprob * dst.seconds + src.avg_logprob * src.seconds)
+                       / total if total else dst.avg_logprob)
+        elif src.avg_logprob is not None:
+            logprob = src.avg_logprob
+        return Segment(min(dst.start, src.start), max(dst.end, src.end), text,
+                       words=words, speaker=dst.speaker,
+                       avg_logprob=logprob, source=dst.source)
+
+    for seg in segments:
+        if pending is not None:
+            if seg.speaker == pending.speaker:
+                seg = absorb(seg, pending, prepend=True)
+            else:
+                merged.append(pending)
+            pending = None
+        is_fragment = (seg.speaker is not None
+                       and seg.seconds < FRAGMENT_MAX_SECONDS)
+        if is_fragment and merged and merged[-1].speaker == seg.speaker:
+            merged[-1] = absorb(merged[-1], seg)
+        elif is_fragment:
+            pending = seg
+        else:
+            merged.append(seg)
+    if pending is not None:
+        merged.append(pending)
+    return merged
+
+
+def _boundary_gap(prev: Segment, nxt: Segment) -> float:
+    """Silence between two segments, word-precise when possible."""
+    if prev.words and nxt.words:
+        return nxt.words[0].start - prev.words[-1].end
+    return nxt.start - prev.end
+
+
+def _is_speaker_change(prev: Segment, nxt: Segment) -> bool:
+    return (prev.speaker is not None and nxt.speaker is not None
+            and prev.speaker != nxt.speaker
+            and _boundary_gap(prev, nxt) >= SPEAKER_CHANGE_MIN_GAP)
+
+
+def _snap_boundaries(segments: list[Segment], i: int, j: int
+                     ) -> tuple[float, float, str | None, str | None]:
+    """Snap a window's boundaries to word edges.
+
+    Start = first reliable word's start − 0.15s (clamped ≥ 0 and
+    never into the previous segment); end = last reliable word's
+    end + 0.25s (clamped before the next segment starts). Words
+    with score < 0.4 or interpolated timings never anchor a cut,
+    and a boundary segment whose words are >30% interpolated
+    falls back to its segment timing. Returns
+    (start, end, start_word, end_word); words are None when the
+    boundary stayed segment-level."""
+    first, last = segments[i], segments[j]
+    start, start_word = first.start, None
+    if first.word_timing_trusted:
+        anchor = next((w for w in first.words if w.reliable), None)
+        if anchor is not None:
+            start = max(0.0, anchor.start - SNAP_START_PAD)
+            if i > 0:
+                start = max(start, min(segments[i - 1].end, anchor.start))
+            start_word = anchor.text
+    end, end_word = last.end, None
+    if last.word_timing_trusted:
+        anchor = next((w for w in reversed(last.words) if w.reliable), None)
+        if anchor is not None:
+            end = anchor.end + SNAP_END_PAD
+            if j + 1 < len(segments):
+                end = min(end, max(anchor.end, segments[j + 1].start))
+            end_word = anchor.text
+    if end <= start:  # pathological overlap in source timings
+        start, end = first.start, last.end
+        start_word = end_word = None
+    return round(start, 3), round(end, 3), start_word, end_word
+
+
 def plan_clips(segments: list[Segment], top: int = 5,
                min_seconds: float = 15.0, max_seconds: float = 60.0,
                min_score: float = 0.0) -> list[Clip]:
     if not segments:
         return []
-    scored = [score_segment(s.text) for s in segments]
+    segments = _merge_fragments(segments)
+    scored: list[tuple[float, list[str]]] = []
+    for s in segments:
+        value, why = score_segment(s.text)
+        if s.low_confidence:
+            value *= LOW_CONFIDENCE_FACTOR
+            why = why + ["low-confidence transcript (score ×0.7)"]
+        scored.append((value, why))
+    # Cut-signal maps: speaker-change seams outweigh plain pauses,
+    # and a question answered by another speaker is a hook shape.
+    change_at = {k for k in range(1, len(segments))
+                 if _is_speaker_change(segments[k - 1], segments[k])}
+    pause_at = {k for k in range(1, len(segments))
+                if k not in change_at
+                and _boundary_gap(segments[k - 1], segments[k]) >= SPEAKER_CHANGE_MIN_GAP}
+    qa_at = {k for k in range(len(segments) - 1)
+             if segments[k].text.strip().endswith(("?", "？"))
+             and segments[k].speaker is not None
+             and segments[k + 1].speaker is not None
+             and segments[k].speaker != segments[k + 1].speaker}
     candidates: list[tuple[float, int, int, list[str]]] = []
     for i in range(len(segments)):
         total, reasons = 0.0, []
@@ -192,38 +370,58 @@ def plan_clips(segments: list[Segment], top: int = 5,
                 break
             if dur >= min_seconds:
                 bonus = 0.0
+                window_reasons = list(reasons)
                 if not _STARTS_WEAK.match(segments[i].text):
                     bonus += 1.5  # self-contained opening
                 if re.search(r"[.!?。！？]$", segments[j].text.strip()):
                     bonus += 1.0  # clean ending
-                candidates.append((total + bonus, i, j, reasons.copy()))
+                if i in change_at:
+                    bonus += 2.0
+                    window_reasons.append("opens at a speaker change")
+                elif i in pause_at:
+                    bonus += 0.75
+                    window_reasons.append("opens after a pause")
+                if j + 1 in change_at:
+                    bonus += 1.0
+                    window_reasons.append("ends at a speaker change")
+                if any(k in qa_at for k in range(i, j)):
+                    bonus += 2.5
+                    window_reasons.append("Q&A exchange")
+                candidates.append((total + bonus, i, j, window_reasons))
     candidates.sort(key=lambda c: -c[0])
-    chosen: list[tuple[float, int, int, list[str]]] = []
+    chosen: list[tuple[float, int, int, list[str], tuple]] = []
     used: list[tuple[float, float]] = []
     for score, i, j, reasons in candidates:
         if score < min_score:
             continue
-        s, e = segments[i].start, segments[j].end
+        snapped = _snap_boundaries(segments, i, j)
+        s, e = snapped[0], snapped[1]
         overlap = any(min(e, ue) - max(s, us) > 2.0 for us, ue in used)
         if overlap:
             continue
-        chosen.append((score, i, j, reasons))
+        chosen.append((score, i, j, reasons, snapped))
         used.append((s, e))
         if len(chosen) >= top:
             break
     chosen.sort(key=lambda c: segments[c[1]].start)
     clips: list[Clip] = []
-    for rank, (score, i, j, reasons) in enumerate(chosen, 1):
+    for rank, (score, i, j, reasons, snapped) in enumerate(chosen, 1):
         window = segments[i:j + 1]
         hook_seg = max(window, key=lambda s: score_segment(s.text)[0])
         hook = hook_seg.text.strip()
         title = _title_from(hook)
+        start, end, start_word, end_word = snapped
         caption = (f"{title} — full breakdown in the long video. "
-                   f"Clip {rank} · {_fmt_ts(window[0].start)}–{_fmt_ts(window[-1].end)} "
+                   f"Clip {rank} · {_fmt_ts(start)}–{_fmt_ts(end)} "
                    f"#AI #Shorts #ClipForge")
-        clips.append(Clip(rank=rank, start=window[0].start, end=window[-1].end,
+        clips.append(Clip(rank=rank, start=start, end=end,
                           score=round(score, 1), hook=hook, title=title,
                           caption=caption,
                           reasons=sorted(set(reasons)),
-                          segments=list(window)))
+                          segments=list(window),
+                          snapped=start_word is not None or end_word is not None,
+                          start_word=start_word, end_word=end_word,
+                          segment_start=window[0].start,
+                          segment_end=window[-1].end,
+                          low_confidence=any(s.low_confidence for s in window)))
     return clips

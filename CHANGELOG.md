@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.3.0 — 2026-12-06
+
+The WhisperX contract release: word-level timings now drive where
+clips actually cut. Built from the sgwer73 eight-repository study
+(WhisperX's data contract; parsing/interpolation/regrouping adapted
+from PromptForge's `transcript.py`, same author, MIT). WhisperX
+itself stays an external upstream — ClipForge consumes its JSON,
+imports nothing.
+
+- **Three-tier JSON sniffing** — WhisperX (words with `score` /
+  `speaker`), plain Whisper word JSON, segment-only JSON. Internal
+  segments gain `words[]` (word/start/end/score/speaker/interpolated
+  flag), `speaker` and `avg_logprob`. Unalignable words are linearly
+  interpolated and flagged. SRT / timestamped / plain inputs are
+  unchanged.
+- **Cut points snap to word boundaries** — start = first reliable
+  word − 0.15s (clamped ≥ 0), end = last reliable word + 0.25s
+  (clamped before the next segment); never mid-word. Plans record
+  the anchoring words (`start_word` / `end_word`, a "Cut points"
+  line in Markdown, extra CSV columns).
+- **Speaker-change cut signals** — speaker change + ≥0.3s silence
+  outranks a plain pause as a seam; sub-2s same-speaker fragments
+  merge into neighbours; a question answered by another speaker
+  earns a Q&A hook bonus.
+- **Confidence downweighting** — words with `score < 0.4` never
+  anchor cuts; segments with `avg_logprob < −1.0` score ×0.7 and
+  are flagged `low_confidence` (never dropped); segments whose
+  words are >30% interpolated fall back to segment timing.
+- **Word-regrouped compilation SRT** — hard breaks on speaker /
+  sentence / silence, soft limits on characters, duration and
+  reading speed; `--speaker-prefix` labels cues `[SPEAKER_00] …`
+  (CLI + MCP).
+- **`render` two-pass precise cut** — coarse keyframe seek (stream
+  copy, timestamps preserved) then a frame-accurate trim; plus a
+  silencedetect cross-check that warns when a planned boundary
+  lands inside speech beyond the snap tolerance.
+- MCP `serverInfo` now reports the real package version.
+- 38 tests (18 → 38), including a real-ffmpeg two-pass render +
+  silence cross-check round-trip. Demo input:
+  `examples/whisperx-sample.json`.
+
 ## 0.2.0 — 2026-12-05
 
 - **New: `clipforge render`** — plan and cut real video files with ffmpeg:

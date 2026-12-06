@@ -9,12 +9,13 @@ from __future__ import annotations
 import json
 import sys
 
+from . import __version__
 from .core import parse_transcript, plan_clips
 from .exporters import to_markdown, to_compilation_srt
 
 TOOLS = [
     {"name": "plan_clips",
-     "description": "Rank short-clip candidates in a long transcript (SRT, timestamped or plain text).",
+     "description": "Rank short-clip candidates in a long transcript (SRT, WhisperX/Whisper JSON with word timings and speakers, timestamped or plain text). Word-timed input snaps cut points to word boundaries.",
      "inputSchema": {"type": "object", "properties": {
          "text": {"type": "string"},
          "top": {"type": "integer", "default": 5},
@@ -22,10 +23,11 @@ TOOLS = [
          "max_seconds": {"type": "number", "default": 60}},
       "required": ["text"]}},
     {"name": "clips_compilation_srt",
-     "description": "Return the top clips retimed back-to-back as one compilation SRT.",
+     "description": "Return the top clips retimed back-to-back as one compilation SRT. Word-timed input gets word-level cue regrouping; speaker_prefix labels cues with [SPEAKER] when diarization exists.",
      "inputSchema": {"type": "object", "properties": {
          "text": {"type": "string"},
-         "top": {"type": "integer", "default": 5}},
+         "top": {"type": "integer", "default": 5},
+         "speaker_prefix": {"type": "boolean", "default": False}},
       "required": ["text"]}},
 ]
 
@@ -41,7 +43,7 @@ def handle(req: dict) -> dict | None:
         return {"jsonrpc": "2.0", "id": rid, "result": {
             "protocolVersion": "2024-11-05",
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "clipforge", "version": "0.1.0"}}}
+            "serverInfo": {"name": "clipforge", "version": __version__}}}
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}}
     if method == "tools/call":
@@ -52,7 +54,8 @@ def handle(req: dict) -> dict | None:
                           a.get("min_seconds", 15), a.get("max_seconds", 60))
             out = to_markdown(clips, "mcp-input")
         elif name == "clips_compilation_srt":
-            out = to_compilation_srt(_plan(a["text"], a.get("top", 5)))
+            out = to_compilation_srt(_plan(a["text"], a.get("top", 5)),
+                                     speaker_prefix=bool(a.get("speaker_prefix", False)))
         else:
             return {"jsonrpc": "2.0", "id": rid,
                     "error": {"code": -32601, "message": f"unknown tool {name}"}}

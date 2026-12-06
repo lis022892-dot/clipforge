@@ -1,0 +1,514 @@
+{
+  "language": "en",
+  "segments": [
+    {
+      "start": 0.0,
+      "end": 6.0,
+      "text": "Most creators waste 3 hours editing every single video.",
+      "speaker": "SPEAKER_00",
+      "avg_logprob": -0.3,
+      "words": [
+        {
+          "word": "Most",
+          "start": 0.0,
+          "end": 0.667,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "creators",
+          "start": 0.667,
+          "end": 1.333,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "waste",
+          "start": 1.333,
+          "end": 2.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "3",
+          "start": 2.0,
+          "end": 2.667,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "hours",
+          "start": 2.667,
+          "end": 3.333,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "editing",
+          "start": 3.333,
+          "end": 4.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "every",
+          "start": 4.0,
+          "end": 4.667,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "single",
+          "start": 4.667,
+          "end": 5.333,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "video.",
+          "start": 5.333,
+          "end": 6.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        }
+      ]
+    },
+    {
+      "start": 6.5,
+      "end": 12.0,
+      "text": "But what if the first cut took ten seconds instead?",
+      "speaker": "SPEAKER_00",
+      "avg_logprob": -0.3,
+      "words": [
+        {
+          "word": "But",
+          "start": 6.5,
+          "end": 7.05,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "what",
+          "start": 7.05,
+          "end": 7.6,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "if",
+          "start": 7.6,
+          "end": 8.15,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "the",
+          "start": 8.15,
+          "end": 8.7,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "first",
+          "start": 8.7,
+          "end": 9.25,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "cut",
+          "start": 9.25,
+          "end": 9.8,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "took",
+          "start": 9.8,
+          "end": 10.35,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "ten",
+          "start": 10.35,
+          "end": 10.9,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "seconds",
+          "start": 10.9,
+          "end": 11.45,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "instead?",
+          "start": 11.45,
+          "end": 12.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        }
+      ]
+    },
+    {
+      "start": 12.6,
+      "end": 20.0,
+      "text": "That is exactly what this free tool does for you.",
+      "speaker": "SPEAKER_01",
+      "avg_logprob": -0.3,
+      "words": [
+        {
+          "word": "That",
+          "start": 12.6,
+          "end": 13.34,
+          "score": 0.25,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "is",
+          "start": 13.34,
+          "end": 14.08,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "exactly",
+          "start": 14.08,
+          "end": 14.82,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "what",
+          "start": 14.82,
+          "end": 15.56,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "this",
+          "start": 15.56,
+          "end": 16.3,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "free",
+          "start": 16.3,
+          "end": 17.04,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "tool",
+          "start": 17.04,
+          "end": 17.78,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "does",
+          "start": 17.78,
+          "end": 18.52,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "for",
+          "start": 18.52,
+          "end": 19.26,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "you.",
+          "start": 19.26,
+          "end": 20.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        }
+      ]
+    },
+    {
+      "start": 20.4,
+      "end": 27.0,
+      "text": "It finds the best 5 moments and never cuts a word in half.",
+      "speaker": "SPEAKER_01",
+      "avg_logprob": -0.3,
+      "words": [
+        {
+          "word": "It",
+          "start": 20.4,
+          "end": 20.908,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "finds",
+          "start": 20.908,
+          "end": 21.415,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "the",
+          "start": 21.415,
+          "end": 21.923,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "best",
+          "start": 21.923,
+          "end": 22.431,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "5",
+          "start": 22.431,
+          "end": 22.938,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "moments",
+          "start": 22.938,
+          "end": 23.446,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "and",
+          "start": 23.446,
+          "end": 23.954,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "never",
+          "start": 23.954,
+          "end": 24.462,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "cuts",
+          "start": 24.462,
+          "end": 24.969,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "a",
+          "start": 24.969,
+          "end": 25.477,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "word",
+          "start": 25.477,
+          "end": 25.985,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "in",
+          "start": 25.985,
+          "end": 26.492,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "half.",
+          "start": 26.492,
+          "end": 27.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        }
+      ]
+    },
+    {
+      "start": 27.3,
+      "end": 28.1,
+      "text": "Every time.",
+      "speaker": "SPEAKER_01",
+      "avg_logprob": -0.3,
+      "words": [
+        {
+          "word": "Every",
+          "start": 27.3,
+          "end": 27.7,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        },
+        {
+          "word": "time.",
+          "start": 27.7,
+          "end": 28.1,
+          "score": 0.92,
+          "speaker": "SPEAKER_01"
+        }
+      ]
+    },
+    {
+      "start": 28.8,
+      "end": 36.0,
+      "text": "The secret step is checking 149 frames before you post.",
+      "speaker": "SPEAKER_00",
+      "avg_logprob": -1.4,
+      "words": [
+        {
+          "word": "The",
+          "start": 28.8,
+          "end": 29.52,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "secret",
+          "start": 29.52,
+          "end": 30.24,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "step",
+          "start": 30.24,
+          "end": 30.96,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "is",
+          "start": 30.96,
+          "end": 31.68,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "checking",
+          "start": 31.68,
+          "end": 32.4,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "149",
+          "start": 32.4,
+          "end": 33.12,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "frames",
+          "start": 33.12,
+          "end": 33.84,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "before",
+          "start": 33.84,
+          "end": 34.56,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "you",
+          "start": 34.56,
+          "end": 35.28,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "post.",
+          "start": 35.28,
+          "end": 36.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        }
+      ]
+    },
+    {
+      "start": 36.5,
+      "end": 44.0,
+      "text": "Editors have wanted this since 2014. honestly it saves weekends.",
+      "speaker": "SPEAKER_00",
+      "avg_logprob": -0.3,
+      "words": [
+        {
+          "word": "Editors",
+          "start": 36.5,
+          "end": 37.25,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "have",
+          "start": 37.25,
+          "end": 38.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "wanted",
+          "start": 38.0,
+          "end": 38.75,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "this",
+          "start": 38.75,
+          "end": 39.5,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "since",
+          "start": 39.5,
+          "end": 40.25,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "2014.",
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "honestly",
+          "start": 41.0,
+          "end": 41.75,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "it",
+          "start": 41.75,
+          "end": 42.5,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "saves",
+          "start": 42.5,
+          "end": 43.25,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        },
+        {
+          "word": "weekends.",
+          "start": 43.25,
+          "end": 44.0,
+          "score": 0.92,
+          "speaker": "SPEAKER_00"
+        }
+      ]
+    }
+  ]
+}

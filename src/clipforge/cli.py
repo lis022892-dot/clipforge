@@ -14,16 +14,18 @@ def main(argv: list[str] | None = None) -> int:
                                      description="Turn a long transcript into a short-clip plan.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("plan", help="rank clip candidates in a transcript")
-    p.add_argument("input", help="transcript file: .srt, timestamped .txt, or plain text")
+    p.add_argument("input", help="transcript file: .srt, WhisperX/Whisper .json, timestamped .txt, or plain text")
     p.add_argument("--top", type=int, default=5)
     p.add_argument("--min", type=float, default=15.0, help="min clip seconds")
     p.add_argument("--max", type=float, default=60.0, help="max clip seconds")
     p.add_argument("--format", choices=["md", "json", "csv", "srt"], default="md")
     p.add_argument("--min-score", type=float, default=0.0,
                    help="drop clips scoring below this")
+    p.add_argument("--speaker-prefix", action="store_true",
+                   help="label SRT cues with [SPEAKER] when the transcript has diarization (srt format)")
     r = sub.add_parser("render", help="plan AND cut real video files with ffmpeg")
     r.add_argument("video", help="source video file (mp4/mov/...)")
-    r.add_argument("input", help="transcript file: .srt, whisper .json, timestamped or plain text")
+    r.add_argument("input", help="transcript file: .srt, WhisperX/Whisper .json, timestamped or plain text")
     r.add_argument("--top", type=int, default=5)
     r.add_argument("--min", type=float, default=15.0, help="min clip seconds")
     r.add_argument("--max", type=float, default=60.0, help="max clip seconds")
@@ -49,11 +51,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.cmd == "render":
         from .render import RenderError, render_clips
+        warnings: list[str] = []
         try:
-            made = render_clips(args.video, clips, args.out, join=args.join)
+            made = render_clips(args.video, clips, args.out, join=args.join,
+                                warnings=warnings)
         except RenderError as exc:
             print(str(exc), file=sys.stderr)
             return 1
+        for w in warnings:
+            print(f"warning: {w}", file=sys.stderr)
         plan_path = Path(args.out) / "clip-plan.md"
         plan_path.write_text(to_markdown(clips, Path(args.input).name), encoding="utf-8")
         for f in made:
@@ -64,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
               "srt": to_compilation_srt}[args.format]
     if args.format in ("md", "json"):
         print(render(clips, Path(args.input).name))
+    elif args.format == "srt":
+        print(render(clips, speaker_prefix=args.speaker_prefix))
     else:
         print(render(clips))
     return 0

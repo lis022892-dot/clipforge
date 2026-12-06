@@ -6,6 +6,7 @@ import io
 import json
 
 from .core import Clip
+from .transcript import Word, regroup_cues
 
 
 def _ts(sec: float) -> str:
@@ -32,8 +33,20 @@ def to_markdown(clips: list[Clip], source_name: str = "transcript") -> str:
     for c in clips:
         lines += ["", f"## Clip {c.rank} · {_ts(c.start)}–{_ts(c.end)} · {c.seconds}s · score {c.score}",
                   f"- **Hook:** {c.hook}",
-                  f"- **Why it works:** {', '.join(c.reasons) if c.reasons else 'solid self-contained segment'}",
-                  f"- **Post caption:** {c.caption}",
+                  f"- **Why it works:** {', '.join(c.reasons) if c.reasons else 'solid self-contained segment'}"]
+        if c.snapped:
+            anchors = []
+            if c.start_word:
+                anchors.append(f"opens on “{c.start_word}” (−0.15s pad)")
+            if c.end_word:
+                anchors.append(f"closes on “{c.end_word}” (+0.25s pad)")
+            lines.append("- **Cut points:** snapped to word boundaries — "
+                         + "; ".join(anchors)
+                         + f" (segments {_ts(c.segment_start)}–{_ts(c.segment_end)})")
+        if c.low_confidence:
+            lines.append("- **Confidence:** contains low-confidence transcription "
+                         "(avg_logprob < −1.0; hook score already downweighted ×0.7)")
+        lines += [f"- **Post caption:** {c.caption}",
                   "- **Transcript:** " + " ".join(s.text for s in c.segments)]
     return "\n".join(lines) + "\n"
 
@@ -43,6 +56,13 @@ def to_json(clips: list[Clip], source_name: str = "transcript") -> str:
         {"rank": c.rank, "start": round(c.start, 2), "end": round(c.end, 2),
          "seconds": c.seconds, "score": c.score, "hook": c.hook, "title": c.title,
          "caption": c.caption, "reasons": c.reasons,
+         "snapped": c.snapped, "start_word": c.start_word, "end_word": c.end_word,
+         "segment_start": (round(c.segment_start, 2)
+                           if c.segment_start is not None else None),
+         "segment_end": (round(c.segment_end, 2)
+                         if c.segment_end is not None else None),
+         "low_confidence": c.low_confidence,
+         "speakers": sorted({s.speaker for s in c.segments if s.speaker}),
          "transcript": " ".join(s.text for s in c.segments)} for c in clips]}
     return json.dumps(data, ensure_ascii=False, indent=2)
 
@@ -50,21 +70,48 @@ def to_json(clips: list[Clip], source_name: str = "transcript") -> str:
 def to_csv(clips: list[Clip]) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["rank", "start", "end", "seconds", "score", "title", "hook", "caption"])
+    w.writerow(["rank", "start", "end", "seconds", "score", "title", "hook", "caption",
+                "snapped", "start_word", "end_word", "low_confidence"])
     for c in clips:
         w.writerow([c.rank, _ts(c.start), _ts(c.end), c.seconds, c.score,
-                    c.title, c.hook, c.caption])
+                    c.title, c.hook, c.caption,
+                    "yes" if c.snapped else "no", c.start_word or "",
+                    c.end_word or "", "yes" if c.low_confidence else "no"])
     return buf.getvalue()
 
 
-def to_compilation_srt(clips: list[Clip], gap: float = 2.0) -> str:
-    """All clips retimed back-to-back into one valid SRT (a compilation cut)."""
+def to_compilation_srt(clips: list[Clip], gap: float = 2.0,
+                       speaker_prefix: bool = False) -> str:
+    """All clips retimed back-to-back into one valid SRT (a compilation cut).
+
+    Clips whose segments carry word timings get word-level cue
+    regrouping (hard breaks on speaker change / sentence end /
+    silence, soft limits on characters, duration and reading
+    speed — the PromptForge subtitles rules); segment-only clips
+    keep one cue per segment. ``speaker_prefix`` labels cues
+    ``[SPEAKER_00] …`` when diarization data exists."""
     out, idx, offset = [], 1, 0.0
     for c in clips:
-        for s in c.segments:
-            start = offset + (s.start - c.start)
-            end = offset + (s.end - c.start)
-            out.append(f"{idx}\n{_srt_ts(start)} --> {_srt_ts(end)}\n{s.text}\n")
-            idx += 1
+        words: list[Word] = [w for s in c.segments for w in s.words]
+        if words:
+            shifted = [Word(w.text, w.start - c.start, w.end - c.start,
+                            score=w.score, speaker=w.speaker,
+                            timing_source=w.timing_source) for w in words]
+            for cue in regroup_cues(shifted):
+                text = cue.text
+                if speaker_prefix and cue.speaker:
+                    text = f"[{cue.speaker}] {text}"
+                out.append(f"{idx}\n{_srt_ts(offset + cue.start)} --> "
+                           f"{_srt_ts(offset + cue.end)}\n{text}\n")
+                idx += 1
+        else:
+            for s in c.segments:
+                start = offset + (s.start - c.start)
+                end = offset + (s.end - c.start)
+                text = s.text
+                if speaker_prefix and s.speaker:
+                    text = f"[{s.speaker}] {text}"
+                out.append(f"{idx}\n{_srt_ts(start)} --> {_srt_ts(end)}\n{text}\n")
+                idx += 1
         offset += c.seconds + gap
     return "\n".join(out)
