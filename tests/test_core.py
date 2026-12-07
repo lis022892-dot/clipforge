@@ -39,6 +39,20 @@ def test_number_segment_scores_high():
     assert "hard number" in why
 
 
+def test_spelled_numbers_score_like_digits():
+    # Transcripts often spell numbers out; "forty seconds" must hook
+    # as hard as "40 seconds" (community feedback, 2026-12-06).
+    spelled, why = score_segment("It renders forty seconds of video in one pass.")
+    assert "spelled number" in why
+    digits, _ = score_segment("It renders 40 seconds of video in one pass.")
+    assert spelled == digits
+    zh, zh_why = score_segment("三百块就能跑，省了两小时。")
+    assert "spelled number" in zh_why
+    # Bare "one" is too common to count as a number hook.
+    bare, bare_why = score_segment("One of the things I noticed was the light.")
+    assert "spelled number" not in bare_why
+
+
 def test_plan_returns_ranked_non_overlapping():
     clips = plan_clips(parse_srt(SRT), top=3, min_seconds=15, max_seconds=60)
     assert 1 <= len(clips) <= 3

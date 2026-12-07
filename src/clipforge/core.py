@@ -177,6 +177,21 @@ def parse_transcript(text: str) -> list[Segment]:
 
 _SIGNALS: list[tuple[re.Pattern, float, str]] = [
     (re.compile(r"\d"), 3.0, "hard number"),
+    # Spelled-out numbers ("forty seconds", "三百块") carry the same
+    # hook weight as digits; transcripts often spell numbers out.
+    # Bare "one" is excluded (too common); it counts with a unit.
+    (re.compile(
+        r"\b(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)"
+        r"(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?\b"
+        r"|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|"
+        r"twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|"
+        r"nineteen|hundred|thousand|million|billion|dozen)\b"
+        r"|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+"
+        r"(?:percent|dollars?|seconds?|minutes?|hours?|days?|times|fps|"
+        r"frames?|points?)\b"
+        r"|[零一二三四五六七八九十百千万亿两]+"
+        r"(?:个|秒|分钟|小时|元|块|倍|人|次|天|年|月|帧|%|％)",
+        re.I), 3.0, "spelled number"),
     (re.compile(r"[?？]"), 2.0, "question hook"),
     (re.compile(r"\b(best|worst|first|never|always|biggest|fastest)\b|最|第一|绝不|永远", re.I), 2.0, "superlative"),
     (re.compile(r"\b(but|however|actually|instead)\b|但是|其实|反而|却", re.I), 2.0, "contrast turn"),

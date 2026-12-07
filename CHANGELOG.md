@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 — 2026-12-07
+
+Community-feedback fix, from X comments on the v0.3.0 post:
+
+- **Spelled-out numbers now score** — "forty seconds" and "三百块"
+  carry the same hook weight as digits. Transcripts often spell
+  numbers out, so digit-only scoring missed real hooks. Bare "one"
+  stays excluded (too common to mean a number). 39 tests green.
+
 ## 0.3.0 — 2026-12-06
 
 The WhisperX contract release: word-level timings now drive where
