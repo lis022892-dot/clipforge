@@ -440,3 +440,34 @@ def plan_clips(segments: list[Segment], top: int = 5,
                           segment_end=window[-1].end,
                           low_confidence=any(s.low_confidence for s in window)))
     return clips
+
+
+def validate_cuts(clips: list[Clip], segments: list[Segment],
+                  eps: float = 0.02) -> list[str]:
+    """Reject cuts that land inside a spoken word.
+
+    Snapping should make this impossible when word timings are
+    trusted, but plans built from untrusted or word-less input fall
+    back to segment boundaries, and pathological source timings can
+    still put a boundary mid-word. This is the belt-and-suspenders
+    check: every clip start/end is tested against every word span,
+    and any boundary strictly inside a word (beyond `eps`) is
+    reported. Clips whose end fell back to the raw segment end
+    while words exist are also flagged — word ends before a pause
+    are the shakier side, so an unanchored end deserves a look.
+    Returns human-readable violations; empty means clean."""
+    words = [w for s in segments for w in s.words]
+    problems: list[str] = []
+    for clip in clips:
+        for label, t in (("start", clip.start), ("end", clip.end)):
+            for w in words:
+                if w.start + eps < t < w.end - eps:
+                    problems.append(
+                        f"clip #{clip.rank} {label} {t:.3f}s lands inside "
+                        f"word {w.text!r} ({w.start:.3f}–{w.end:.3f}s)")
+                    break
+        if words and clip.end_word is None and clip.segments:
+            problems.append(
+                f"clip #{clip.rank} end {clip.end:.3f}s is not anchored "
+                "to a reliable word (fell back to segment end)")
+    return problems

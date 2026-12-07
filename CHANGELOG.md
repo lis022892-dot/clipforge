@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.2 — 2026-12-07
+
+Community-feedback fix #2, from X comments on the v0.3.0 post:
+
+- **`validate_cuts` guard** — every planned cut is checked against
+  every word span; a boundary landing inside a spoken word is
+  reported, and ends that fell back to the raw segment end (no
+  reliable word anchor — word ends before a pause are the shakier
+  side) are flagged for a look. Snapping should prevent both;
+  this is the belt-and-suspenders check. 40 tests green.
+
 ## 0.3.1 — 2026-12-07
 
 Community-feedback fix, from X comments on the v0.3.0 post:

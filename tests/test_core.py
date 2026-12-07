@@ -53,6 +53,23 @@ def test_spelled_numbers_score_like_digits():
     assert "spelled number" not in bare_why
 
 
+def test_validate_cuts_rejects_mid_word_boundaries():
+    from clipforge.core import Clip, Segment, Word, validate_cuts
+    seg = Segment(start=0.0, end=4.0, text="hello brave world",
+                  words=[Word("hello", 0.0, 0.8), Word("brave", 1.0, 2.0),
+                         Word("world", 2.2, 3.5)])
+    mid = Clip(rank=1, start=1.5, end=3.5, score=1.0, hook="h",
+               title="t", caption="c", segments=[seg], end_word="world")
+    problems = validate_cuts([mid], [seg])
+    assert any("inside word 'brave'" in p for p in problems)
+    clean = Clip(rank=1, start=0.0, end=3.75, score=1.0, hook="h",
+                 title="t", caption="c", segments=[seg], end_word="world")
+    assert validate_cuts([clean], [seg]) == []
+    unanchored = Clip(rank=2, start=0.0, end=4.0, score=1.0, hook="h",
+                      title="t", caption="c", segments=[seg])
+    assert any("not anchored" in p for p in validate_cuts([unanchored], [seg]))
+
+
 def test_plan_returns_ranked_non_overlapping():
     clips = plan_clips(parse_srt(SRT), top=3, min_seconds=15, max_seconds=60)
     assert 1 <= len(clips) <= 3
