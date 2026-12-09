@@ -1,5 +1,7 @@
 # ClipForge 🔪
 
+**English** | [中文版](README.zh.md) | [日本語版](README.ja.md)
+
 [![CI](https://github.com/lis022892-dot/clipforge/actions/workflows/ci.yml/badge.svg)](https://github.com/lis022892-dot/clipforge/actions/workflows/ci.yml)
 
 **Turn one long video into a week of shorts — plan them, then actually cut them.**
