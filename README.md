@@ -51,6 +51,20 @@ Requires Python 3.10+. No third-party Python packages.
 | A text file with `[00:12]` or `00:12` line starts | timestamped text |
 | A plain script with no timing at all | plain text — timing is estimated from speaking rate (EN ≈ 2.5 words/s, CJK ≈ 4 chars/s) |
 
+## Fastest path — one command
+
+```bash
+clipforge go talk.mp4            # transcript auto-found (talk.srt/.json/.txt)
+clipforge go talk.mp4 talk.srt   # or pass it explicitly
+clipforge doctor                 # check python / ffmpeg / whisper first
+```
+
+`go` plans and renders finished shorts into `clips/`: 9:16 blur-fill
+vertical (nothing cut off), burned captions, -14 LUFS loudnorm, a
+cover jpg per clip, plus `clip-plan.md` and a `clip-plan.html` review
+page. No transcript and no whisper installed? It tells you exactly
+what to add instead of failing cryptically.
+
 ## Step 2 — plan the clips
 
 ```bash
@@ -91,13 +105,14 @@ stitched cut.
 ```bash
 clipforge render talk.mp4 talk.srt --top 3 --out clips/
 clipforge render talk.mp4 talk.srt --top 3 --out clips/ --join
+clipforge render talk.mp4 talk.srt --vertical blur --captions --loudnorm --cover
 ```
 
 Produces in `clips/`:
 
 - `clip-01.mp4`, `clip-02.mp4`, … — one file per planned clip. Cuts are
-  two-pass precise (coarse keyframe seek, then a frame-accurate trim),
-  so boundaries land on the planned word edge, not the nearest keyframe.
+  frame-accurate (input seeking with re-encode), so boundaries land on
+  the planned word edge, not the nearest keyframe.
   A silencedetect cross-check warns on stderr when a planned boundary
   lands inside speech — the tell-tale of transcript timing drift.
 - `compilation.mp4` — with `--join`, all clips stitched in ranked order

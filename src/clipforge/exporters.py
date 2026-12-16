@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import html
 import io
 import json
 
@@ -115,3 +116,28 @@ def to_compilation_srt(clips: list[Clip], gap: float = 2.0,
                 idx += 1
         offset += c.seconds + gap
     return "\n".join(out)
+
+
+def to_html(clips: list[Clip], source_name: str = "transcript") -> str:
+    """Standalone review page: one card per clip, no server needed.
+    Open it, read the hook/title/caption, decide before rendering."""
+    cards = []
+    for c in clips:
+        cards.append(
+            f"<article><h2>Clip {c.rank} · {_ts(c.start)}–{_ts(c.end)}"
+            f" · {c.seconds}s · score {c.score}</h2>"
+            f"<p class=hook>{html.escape(c.hook)}</p>"
+            f"<p><b>Title:</b> {html.escape(c.title)}</p>"
+            f"<p><b>Caption:</b> {html.escape(c.caption)}</p>"
+            f"<p class=why>{html.escape(', '.join(c.reasons))}</p>"
+            f"<details><summary>Transcript</summary><p>"
+            f"{html.escape(' '.join(s.text for s in c.segments))}</p></details></article>")
+    return ("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            f"<title>Clip plan — {html.escape(source_name)}</title><style>"
+            "body{font-family:system-ui;max-width:760px;margin:24px auto;padding:0 16px;"
+            "background:#0b1020;color:#e8ecf8}article{background:#151c33;border-radius:12px;"
+            "padding:16px 20px;margin:14px 0}.hook{font-size:20px;font-weight:700}"
+            ".why{color:#9fb0d8}summary{cursor:pointer;color:#9fb0d8}</style></head><body>"
+            f"<h1>Clip plan — {html.escape(source_name)}</h1>"
+            f"<p>{len(clips)} clips, ranked by hook score, no overlaps.</p>"
+            + "".join(cards) + "</body></html>\n")

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.0 — 2026-12-16
+
+Product upgrade: from planner to finished-shorts pipeline.
+
+- **`clipforge go talk.mp4`** — one command: auto-finds the same-name
+  transcript (or transcribes with whisper when installed), plans, and
+  renders finished shorts: 9:16 blur-fill vertical, burned captions,
+  -14 LUFS loudnorm, cover jpg per clip, Markdown + HTML review plan.
+- **Render finishing options** — `--vertical crop|blur`, `--captions`,
+  `--loudnorm`, `--cover` on `render`.
+- **HTML review page** — `plan --format html`, and `clip-plan.html`
+  next to every render: read hooks/titles/captions before posting.
+- **`clipforge doctor`** — checks python/ffmpeg/whisper and says
+  exactly what works and what to install.
+- **Bug fix: late clips rendered empty.** The old two-pass copyts cut
+  produced empty files for clips starting late in the source.
+  Replaced with single-pass frame-accurate input seeking.
+- **Duration guard** — clips past the source end are clamped/skipped
+  with a warning instead of producing broken files.
+- Version strings unified (`__version__` was stale at 0.3.0). 45 tests.
+
 ## 0.3.2 — 2026-12-07
 
 Community-feedback fix #2, from X comments on the v0.3.0 post:

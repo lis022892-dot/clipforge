@@ -287,7 +287,7 @@ def test_mcp_speaker_prefix_and_version():
     from clipforge import __version__
     from clipforge.mcp_server import handle
     resp = handle({"method": "initialize", "id": 1})
-    assert resp["result"]["serverInfo"]["version"] == __version__ == "0.3.0"
+    assert resp["result"]["serverInfo"]["version"] == __version__
     resp = handle({"method": "tools/call", "id": 2,
                    "params": {"name": "clips_compilation_srt",
                               "arguments": {"text": SAMPLE, "top": 1,

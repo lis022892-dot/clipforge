@@ -3,11 +3,8 @@
 ClipForge core stays zero-dependency; rendering shells out to the system
 ffmpeg binary only when the user explicitly asks for rendered files.
 
-Cuts are two-pass precise: pass 1 coarse-seeks with stream copy
-(keyframe jump, timestamps preserved) into a temp chunk around the
-clip; pass 2 trims that chunk frame-accurately with re-encode, so
-the boundary lands on the planned word edge instead of the nearest
-keyframe. Before cutting, a silencedetect cross-check warns when a
+Cuts are frame-accurate: input seeking with re-encode discards
+frames until the planned word edge, not the nearest keyframe. Before cutting, a silencedetect cross-check warns when a
 planned boundary lands inside speech rather than silence — the
 usual symptom of transcript timings that drifted from the audio.
 """
@@ -114,34 +111,110 @@ def check_cut_points(video: str | Path, clips: list[Clip], *,
 
 # ------------------------------------------------------------- two-pass cut
 
-def _cut_two_pass(exe: str, video: Path, clip: Clip, target: Path) -> None:
-    """Coarse copy-seek, then frame-accurate trim with re-encode."""
+def _srt_ts(sec: float) -> str:
+    ms = int(round(max(0.0, sec) * 1000))
+    h, ms = divmod(ms, 3_600_000); m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def clip_srt(clip: Clip) -> str:
+    """Per-clip subtitle file, retimed to start at zero."""
+    lines = []
+    for i, seg in enumerate(clip.segments, 1):
+        lines += [str(i),
+                  f"{_srt_ts(seg.start - clip.start)} --> {_srt_ts(seg.end - clip.start)}",
+                  seg.text, ""]
+    return "\n".join(lines)
+
+
+def _escape_filter_path(path: Path) -> str:
+    return str(path.resolve()).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+
+
+def build_video_filter(vertical: str = "none",
+                       subtitle_path: Path | None = None) -> tuple[str, bool]:
+    """Return (filter, is_filter_complex) for the finishing pass.
+
+    vertical: none | crop (center-crop 9:16) | blur (blurred-fill 9:16,
+    the safe default for talking-head footage — nothing is cut off).
+    Captions are burned last so they sit on the final frame."""
+    sub = ""
+    if subtitle_path is not None:
+        sub = (f"subtitles='{_escape_filter_path(subtitle_path)}'"
+               ":force_style='FontSize=22,PrimaryColour=&HFFFFFF,"
+               "OutlineColour=&H80000000,BorderStyle=1,Outline=2,"
+               "Alignment=2,MarginV=60'")
+    if vertical == "crop":
+        vf = "crop='min(iw,ih*9/16)':ih,scale=1080:1920"
+        return (vf + ("," + sub if sub else "")), False
+    if vertical == "blur":
+        fc = ("[0:v]split[a][b];"
+              "[a]scale=270:480:force_original_aspect_ratio=increase,"
+              "crop=270:480,boxblur=8:3,scale=1080:1920[bg];"
+              "[b]scale=1080:-2[fg];"
+              "[bg][fg]overlay=(W-w)/2:(H-h)/2"
+              + ("," + sub if sub else "") + "[vout]")
+        return fc, True
+    if vertical != "none":
+        raise RenderError(f"unknown vertical mode: {vertical} (use none|crop|blur)")
+    return sub, False
+
+
+def _cut_two_pass(exe: str, video: Path, clip: Clip, target: Path,
+                  vertical: str = "none", captions: bool = False,
+                  loudnorm: bool = False) -> None:
+    """Frame-accurate cut in one pass.
+
+    Input seeking (-ss before -i) with re-encode discards frames until
+    the exact target timestamp. The old two-pass copyts scheme broke
+    for clips starting late in the source (empty outputs), so it was
+    replaced in v0.4.0; accuracy is identical, code is simpler."""
     duration = clip.end - clip.start
-    coarse = max(0.0, clip.start - COARSE_MARGIN)
-    span = duration + (clip.start - coarse) + COARSE_MARGIN
-    tmp = target.with_suffix(".coarse.mp4")
+    sub_path = None
+    if captions and clip.segments:
+        sub_path = target.with_suffix(".srt")
+        sub_path.write_text(clip_srt(clip), encoding="utf-8")
+    vf, is_complex = build_video_filter(vertical, sub_path)
+    cmd = [exe, "-y", "-ss", f"{clip.start:.3f}", "-i", str(video),
+           "-t", f"{duration:.3f}"]
+    if vf and is_complex:
+        cmd += ["-filter_complex", vf, "-map", "[vout]", "-map", "0:a?"]
+    elif vf:
+        cmd += ["-vf", vf]
+    if loudnorm:
+        cmd += ["-af", "loudnorm=I=-14:TP=-1.5:LRA=11"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac",
+            "-movflags", "+faststart", str(target)]
     try:
-        # Pass 1: keyframe seek + stream copy. -copyts keeps the
-        # source timestamps so pass 2 can address absolute times.
-        _run([exe, "-y", "-ss", f"{coarse:.3f}", "-i", str(video),
-              "-t", f"{span:.3f}", "-c", "copy", "-copyts", str(tmp)])
-        # Pass 2: decode from the coarse chunk and trim to the exact
-        # frame. -ss after -i with re-encode discards frames until
-        # the target timestamp, so the cut is frame-accurate.
-        _run([exe, "-y", "-i", str(tmp), "-ss", f"{clip.start:.3f}",
-              "-t", f"{duration:.3f}",
-              "-c:v", "libx264", "-c:a", "aac", "-movflags", "+faststart",
-              str(target)])
+        _run(cmd)
     finally:
-        tmp.unlink(missing_ok=True)
+        if sub_path is not None:
+            sub_path.unlink(missing_ok=True)
+
+
+def probe_duration(video: str | Path) -> float | None:
+    """Source duration via ffprobe; None when unavailable."""
+    import subprocess as sp
+    exe = shutil.which("ffprobe")
+    if not exe:
+        return None
+    proc = sp.run([exe, "-v", "error", "-show_entries", "format=duration",
+                   "-of", "csv=p=0", str(video)], capture_output=True, text=True)
+    try:
+        return float(proc.stdout.strip())
+    except ValueError:
+        return None
 
 
 def render_clips(video: str | Path, clips: list[Clip], out_dir: str | Path,
                  join: bool = False,
-                 warnings: list[str] | None = None) -> list[Path]:
+                 warnings: list[str] | None = None,
+                 vertical: str = "none", captions: bool = False,
+                 loudnorm: bool = False, cover: bool = False) -> list[Path]:
     """Cut each clip window out of `video` into out_dir/clip-NN.mp4.
 
-    Two-pass precise cuts (see module docstring). With join=True
+    Frame-accurate cuts (see module docstring). With join=True
     the pieces are also concatenated into compilation.mp4. When
     ``warnings`` is a list, silencedetect cross-check warnings are
     appended to it (rendering proceeds either way)."""
@@ -153,11 +226,30 @@ def render_clips(video: str | Path, clips: list[Clip], out_dir: str | Path,
     out.mkdir(parents=True, exist_ok=True)
     if warnings is not None:
         warnings.extend(check_cut_points(video, clips))
+    duration = probe_duration(video)
     pieces: list[Path] = []
     for clip in clips:
+        if duration is not None:
+            if clip.start >= duration:
+                if warnings is not None:
+                    warnings.append(f"clip {clip.rank} starts at {clip.start:.1f}s, "
+                                    f"past the {duration:.1f}s source — skipped "
+                                    f"(transcript longer than video?)")
+                continue
+            if clip.end > duration:
+                if warnings is not None:
+                    warnings.append(f"clip {clip.rank} end {clip.end:.1f}s past the "
+                                    f"{duration:.1f}s source — clamped")
+                clip.end = duration
         target = out / f"clip-{clip.rank:02d}.mp4"
-        _cut_two_pass(exe, video, clip, target)
+        _cut_two_pass(exe, video, clip, target, vertical=vertical,
+                      captions=captions, loudnorm=loudnorm)
         pieces.append(target)
+        if cover:
+            poster = out / f"clip-{clip.rank:02d}-cover.jpg"
+            _run([exe, "-y", "-ss", "0.5", "-i", str(target),
+                  "-frames:v", "1", "-q:v", "3", str(poster)])
+            pieces.append(poster)
     if join and pieces:
         listing = out / "concat-list.txt"
         listing.write_text("".join(f"file '{p.resolve()}'\n" for p in pieces),
