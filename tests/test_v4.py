@@ -48,4 +48,14 @@ def test_sidecar_and_doctor(tmp_path=None):
 
 def test_version_consistent():
     import clipforge
-    assert clipforge.__version__ == "0.4.0"
+    assert clipforge.__version__ == "0.4.1"
+
+
+def test_caption_style_not_frame_burying():
+    # Regression (real-video test 2026-12-16): FontSize=22 in ASS
+    # PlayRes units scaled to ~150px on 1080x1920 and covered the
+    # whole frame. Captions must stay bottom-sized.
+    from pathlib import Path as _P
+    vf, _ = build_video_filter("blur", _P("clip.srt"))
+    assert "FontSize=10" in vf and "MarginV=28" in vf
+    assert "FontSize=22" not in vf

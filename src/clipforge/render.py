@@ -141,10 +141,15 @@ def build_video_filter(vertical: str = "none",
     Captions are burned last so they sit on the final frame."""
     sub = ""
     if subtitle_path is not None:
+        # ASS styles are in PlayRes units (default 288 tall), so these
+        # numbers scale with output height: FontSize=22 rendered as
+        # ~150px glyphs on a 1080x1920 frame and buried the picture
+        # (caught on a real-video test, 2026-12-16). 10/28 lands at
+        # readable bottom captions on both vertical and horizontal.
         sub = (f"subtitles='{_escape_filter_path(subtitle_path)}'"
-               ":force_style='FontSize=22,PrimaryColour=&HFFFFFF,"
-               "OutlineColour=&H80000000,BorderStyle=1,Outline=2,"
-               "Alignment=2,MarginV=60'")
+               ":force_style='FontSize=10,PrimaryColour=&HFFFFFF,"
+               "OutlineColour=&H80000000,BorderStyle=1,Outline=1,"
+               "Alignment=2,MarginV=28'")
     if vertical == "crop":
         vf = "crop='min(iw,ih*9/16)':ih,scale=1080:1920"
         return (vf + ("," + sub if sub else "")), False

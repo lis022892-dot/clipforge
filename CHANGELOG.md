@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 — 2026-12-16
+
+- Fix burned captions burying the frame: the ASS `force_style` numbers
+  are in PlayRes units and scale with output height, so `FontSize=22`
+  rendered as roughly 150px glyphs on a 1080x1920 vertical and covered
+  the picture. Caught by cutting a real long video, not the synthetic
+  test clip. Now `FontSize=10, MarginV=28`, readable bottom captions on
+  vertical and horizontal output, with a regression test.
+
 ## 0.4.0 — 2026-12-16
 
 Product upgrade: from planner to finished-shorts pipeline.
