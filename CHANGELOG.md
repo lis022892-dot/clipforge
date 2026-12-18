@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.4.2 — 2026-12-18
+
+Scoring-quality fix, from the same EP02 real-video test that caught
+the 0.4.1 caption bug:
+
+- **Outro/CTA lines no longer win.** "Tell me in the comments…",
+  "linked at the end", 评论区告诉我 and friends are full of
+  hook-shaped words, so the outro outscored every real passage and
+  `clipforge go --top 1` cut the outro. CTA segments now take a
+  −6 penalty (labelled in the plan's reasons), EN + ZH patterns.
+- **Rank 1 is the best clip.** Plans claimed "ranked by hook score"
+  but were ordered chronologically, so clip-01 was merely the
+  earliest. Clips now sort by score, as documented.
+- **Hooks read as whole sentences.** Subtitle cues split sentences
+  and hyphenated words across segments; the hook/title now rejoins
+  the split cues ("…prefer AI-generated creator content, down from
+  sixty percent in 2023.") instead of showing a lowercase fragment,
+  and titles truncate on a word boundary instead of mid-word
+  ("…the man who made th…").
+- 50 tests (4 new regression tests).
+
 ## 0.4.1 — 2026-12-16
 
 - Fix burned captions burying the frame: the ASS `force_style` numbers

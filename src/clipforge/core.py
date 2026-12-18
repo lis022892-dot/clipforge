@@ -205,6 +205,25 @@ _STARTS_WEAK = re.compile(
     r"^(and|but|so|or|it|this|that|they|he|she)\b|^(而且|所以|但是|它|他|她)", re.I
 )
 
+# Outro / call-to-action lines ("tell me in the comments", "linked at
+# the end", 评论区告诉我…) are full of hook-shaped words — questions,
+# superlatives, "you" — so raw signal scoring ranked a real video's
+# outro as its best clip (EP02 real-video test, 2026-12-16). A CTA
+# makes a terrible standalone short: penalize it hard enough that a
+# window built on CTAs cannot beat a window built on substance.
+_CTA = re.compile(
+    r"\b(subscribe|unsubscribe|smash (?:that )?like|hit (?:the )?bell"
+    r"|tell me in the comments|comments below|leave a comment"
+    r"|thanks for watching|thank you for watching"
+    r"|see you (?:in )?(?:the )?next|next (?:video|episode)"
+    r"|linked at the end|link(?:ed)? in the description"
+    r"|if you missed|follow me|check out the (?:video|one) linked)\b"
+    r"|评论区|点赞关注|一键三连|感谢(?:观看|收看)|下期见|下个视频"
+    r"|记得关注|关注我|点个关注",
+    re.I,
+)
+CTA_PENALTY = 6.0
+
 
 def score_segment(text: str) -> tuple[float, list[str]]:
     score, why = 0.0, []
@@ -212,6 +231,9 @@ def score_segment(text: str) -> tuple[float, list[str]]:
         if pat.search(text):
             score += weight
             why.append(label)
+    if _CTA.search(text):
+        score -= CTA_PENALTY
+        why.append("outro / CTA (penalized)")
     if len(text.split()) <= 3 and not re.search(r"[一-鿿]", text):
         score -= 2.0
     return score, why
@@ -251,7 +273,51 @@ def _fmt_ts(sec: float) -> str:
 
 def _title_from(text: str) -> str:
     t = text.strip().rstrip(".。")
-    return (t[:77] + "…") if len(t) > 78 else t
+    if len(t) <= 78:
+        return t
+    # Cut on a word boundary: a hard character cut produced titles
+    # ending mid-word ("…the man who made th…", EP02 test).
+    cut = t[:77].rsplit(" ", 1)[0].rstrip(" ,;:—-")
+    return (cut or t[:77]) + "…"
+
+
+def _hook_score(text: str) -> float:
+    """Score a segment as the clip's display hook. Beyond raw signal
+    score, a hook must read as a complete line: fragments split across
+    subtitle cues (ending "thirty-", starting lowercase mid-sentence)
+    make broken titles even when their words score well."""
+    value = score_segment(text)[0]
+    t = text.strip()
+    if t.endswith(("-", "—")):
+        value -= 4.0  # hyphenated word continues in the next cue
+    elif not re.search(r"[.!?。！？]$", t):
+        value -= 1.5  # no sentence ending: likely a fragment
+    if t[:1].islower():
+        value -= 2.0  # starts mid-sentence
+    return value
+
+
+def _hook_text(window: list[Segment], idx: int) -> str:
+    """Rebuild the full sentence a cue belongs to. Subtitle cues split
+    sentences (and hyphenated words) across segments, so the raw cue
+    "generated creator content, down from sixty percent in 2023."
+    only reads correctly rejoined with its neighbours. Expand left
+    while the previous cue ends hyphenated or this one starts
+    lowercase; expand right while this cue ends hyphenated or the
+    next starts lowercase. Capped so a run-on cannot swallow a clip."""
+    lo = hi = idx
+    while lo > 0 and (window[lo - 1].text.strip().endswith(("-", "—"))
+                      or window[lo].text.strip()[:1].islower()):
+        lo -= 1
+    while hi + 1 < len(window) and (
+            window[hi].text.strip().endswith(("-", "—"))
+            or window[hi + 1].text.strip()[:1].islower()):
+        hi += 1
+    text = window[lo].text.strip()
+    for seg in window[lo + 1:hi + 1]:
+        nxt = seg.text.strip()
+        text = text + nxt if text.endswith(("-", "—")) else f"{text} {nxt}"
+    return text if len(text) <= 200 else window[idx].text.strip()
 
 
 def _merge_fragments(segments: list[Segment]) -> list[Segment]:
@@ -418,12 +484,15 @@ def plan_clips(segments: list[Segment], top: int = 5,
         used.append((s, e))
         if len(chosen) >= top:
             break
-    chosen.sort(key=lambda c: segments[c[1]].start)
+    # Rank 1 is the best clip, as every exporter/README already
+    # claimed ("ranked by hook score"); chronological order made
+    # clip-01 merely the earliest, not the most postable.
+    chosen.sort(key=lambda c: -c[0])
     clips: list[Clip] = []
     for rank, (score, i, j, reasons, snapped) in enumerate(chosen, 1):
         window = segments[i:j + 1]
-        hook_seg = max(window, key=lambda s: score_segment(s.text)[0])
-        hook = hook_seg.text.strip()
+        hook = max((_hook_text(window, k) for k in range(len(window))),
+                   key=_hook_score)
         title = _title_from(hook)
         start, end, start_word, end_word = snapped
         caption = (f"{title} — full breakdown in the long video. "

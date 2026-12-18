@@ -48,7 +48,7 @@ def test_sidecar_and_doctor(tmp_path=None):
 
 def test_version_consistent():
     import clipforge
-    assert clipforge.__version__ == "0.4.1"
+    assert clipforge.__version__ == "0.4.2"
 
 
 def test_caption_style_not_frame_burying():
@@ -59,3 +59,56 @@ def test_caption_style_not_frame_burying():
     vf, _ = build_video_filter("blur", _P("clip.srt"))
     assert "FontSize=10" in vf and "MarginV=28" in vf
     assert "FontSize=22" not in vf
+
+
+def test_cta_outro_penalized():
+    # Regression (EP02 real-video test): outro CTA lines are full of
+    # hook-shaped words and outscored the substance, so `go --top 1`
+    # cut the outro. CTAs must score below a plain content line.
+    from clipforge.core import score_segment
+    cta, why = score_segment(
+        "Tell me in the comments: what is the best answer you have?")
+    assert "outro / CTA (penalized)" in why
+    content, _ = score_segment(
+        "One hundred and four of the first five hundred were AI-made.")
+    assert cta < content
+    zh, zh_why = score_segment("评论区告诉我，你觉得怎么样？记得点赞关注！")
+    assert "outro / CTA (penalized)" in zh_why
+
+
+def test_title_cuts_on_word_boundary():
+    from clipforge.core import _title_from
+    t = _title_from("And if you missed the first one, it is linked at "
+                    "the end: the man who made thirty-one thousand dollars")
+    assert t.endswith("…") and not t[:-1].endswith(("th", "thirty-"))
+    assert t[:-1].rstrip() == t[:-1]  # no dangling space before ellipsis
+
+
+def test_hook_rejoins_split_cues():
+    # Cues split sentences/hyphenated words; the hook must read as the
+    # full sentence, not a lowercase fragment.
+    segs = parse_transcript(
+        "1\n00:00:00,000 --> 00:00:08,000\n"
+        "A report found that only twenty-six percent of consumers prefer AI-\n\n"
+        "2\n00:00:08,000 --> 00:00:16,000\n"
+        "generated creator content, down from sixty percent in 2023.\n\n"
+        "3\n00:00:16,000 --> 00:00:24,000\n"
+        "That is a huge drop in just three years of AI slop everywhere.\n")
+    clips = plan_clips(segs, top=1)
+    assert clips and "AI-generated creator content" in clips[0].hook
+    assert not clips[0].hook[:1].islower()
+
+
+def test_rank_one_is_highest_score():
+    segs = parse_transcript(
+        "1\n00:00:00,000 --> 00:00:10,000\n"
+        "We talked about the weather and other ordinary things today.\n\n"
+        "2\n00:00:10,000 --> 00:00:20,000\n"
+        "Nothing much happened after that for a while at all really.\n\n"
+        "3\n00:00:20,000 --> 00:00:30,000\n"
+        "Then 104 of the first 500 videos were fully AI-generated!\n\n"
+        "4\n00:00:30,000 --> 00:00:40,000\n"
+        "Why is nobody asking how this happened so fast in 2026?\n")
+    clips = plan_clips(segs, top=2)
+    assert clips[0].rank == 1
+    assert clips[0].score >= clips[-1].score
