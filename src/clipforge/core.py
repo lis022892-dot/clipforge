@@ -159,9 +159,54 @@ def parse_whisper_json(text: str) -> list[Segment]:
     return segs
 
 
+def parse_misevane_storyboard(text: str) -> list[Segment]:
+    """Parse a Misevane storyboard.json into timed segments.
+
+    Accepts {"shots": [{...}, ...]} where each shot may carry
+    start/end seconds, or a duration (timing then accumulates from
+    0), and dialogue under dialogue/voiceover/line/text. Shots with
+    no dialogue fall back to their visual prompt so highlight
+    selection still sees the beat. This is the Misevane -> ClipForge
+    handoff: plan/render/go accept storyboard.json directly."""
+    data = json.loads(text)
+    shots = data.get("shots") if isinstance(data, dict) else None
+    if not isinstance(shots, list) or not shots:
+        raise ValueError("expected an object with a non-empty 'shots' list")
+    segs: list[Segment] = []
+    cursor = 0.0
+    for shot in shots:
+        if not isinstance(shot, dict):
+            continue
+        dur = shot.get("duration", shot.get("seconds", 5.0))
+        start = float(shot.get("start", cursor))
+        end = float(shot.get("end", start + float(dur)))
+        if end <= start:
+            end = start + float(dur)
+        cursor = end
+        line = ""
+        for key in ("dialogue", "voiceover", "line", "text", "caption"):
+            if shot.get(key):
+                line = str(shot[key]).strip()
+                break
+        if not line:
+            for key in ("visual_prompt", "prompt", "description", "action"):
+                if shot.get(key):
+                    line = str(shot[key]).strip()
+                    break
+        if line:
+            segs.append(Segment(start, end, line, source="misevane"))
+    if not segs:
+        raise ValueError("storyboard shots carry no dialogue or prompt text")
+    return segs
+
+
 def parse_transcript(text: str) -> list[Segment]:
     stripped = text.lstrip()
     if stripped.startswith("{"):
+        try:
+            return parse_misevane_storyboard(stripped)
+        except (ValueError, KeyError, TypeError):
+            pass
         try:
             return parse_whisper_json(stripped)
         except (ValueError, KeyError, TypeError):

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.0 — 2026-12-27
+
+Forge-series handoff release:
+
+- **Misevane storyboard import.** `plan`/`render`/`go` now accept a
+  Misevane `storyboard.json` directly: shot dialogue/voiceover becomes
+  timed segments (start/end when present, duration-accumulated
+  otherwise, visual prompt as fallback beat). Storyboard in, ranked
+  highlight clips out.
+- **Publish pack.** Every render writes `publish.md` + `publish.json`
+  next to the clips: copy-paste title, hook, description and keyword
+  hashtags per clip, with clip/cover filenames. `plan --format publish`
+  prints the same pack without rendering.
+- **`clipforge batch <folder>`** — run `go` on every video with a
+  sidecar transcript, one output subfolder per video, resumable
+  (finished videos are skipped unless `--force`), one bad video does
+  not stop the batch, summary line at the end.
+- **Bug fix:** `--join` compilation list included cover jpgs when
+  `--cover` was on; concat now takes mp4 pieces only.
+- README Forge-series link updated PromptForge -> Misevane.
+- 56 tests (6 new).
+
 ## 0.4.2 — 2026-12-18
 
 Scoring-quality fix, from the same EP02 real-video test that caught

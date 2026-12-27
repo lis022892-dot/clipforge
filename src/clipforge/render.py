@@ -257,7 +257,8 @@ def render_clips(video: str | Path, clips: list[Clip], out_dir: str | Path,
             pieces.append(poster)
     if join and pieces:
         listing = out / "concat-list.txt"
-        listing.write_text("".join(f"file '{p.resolve()}'\n" for p in pieces),
+        listing.write_text("".join(f"file '{p.resolve()}'\n" for p in pieces
+                                   if p.suffix == ".mp4"),
                            encoding="utf-8")
         _run([exe, "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
               "-c", "copy", str(out / "compilation.mp4")])

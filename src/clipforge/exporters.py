@@ -141,3 +141,71 @@ def to_html(clips: list[Clip], source_name: str = "transcript") -> str:
             f"<h1>Clip plan — {html.escape(source_name)}</h1>"
             f"<p>{len(clips)} clips, ranked by hook score, no overlaps.</p>"
             + "".join(cards) + "</body></html>\n")
+
+
+_STOPWORDS = set(
+    "the a an and or but if then else when while of at by for with about "
+    "into through after over between out against during without before "
+    "under around among this that these those i you he she it we they "
+    "me him her us them my your his its our their mine yours ours is are "
+    "was were be been being have has had do does did will would shall "
+    "should can could may might must not no yes so too very just as to "
+    "in on from up down here there all any both each few more most other "
+    "some such only own same than now".split())
+
+
+def hashtags_for(clip: Clip, limit: int = 5) -> list[str]:
+    """Keyword hashtags from the clip's own words: frequent content
+    words first, numbers kept (hard data travels), stopwords out.
+    Deterministic: ties break by first appearance."""
+    import re
+    from collections import Counter
+    text = " ".join(s.text for s in clip.segments) or clip.caption
+    words = re.findall(r"[A-Za-z][A-Za-z0-9]{2,}|\d+(?:\.\d+)?%?", text)
+    counts: Counter = Counter()
+    first: dict[str, int] = {}
+    for i, w in enumerate(words):
+        key = w.lower().rstrip("%")
+        if key in _STOPWORDS or len(key) < 3:
+            continue
+        counts[key] += 1
+        first.setdefault(key, i)
+    ranked = sorted(counts, key=lambda k: (-counts[k], first[k]))
+    return ["#" + k for k in ranked[:limit]]
+
+
+def publish_entries(clips: list[Clip]) -> list[dict]:
+    """Per-clip publish pack: copy-paste title, hook, caption,
+    hashtags, and the expected clip/cover filenames."""
+    entries = []
+    for c in clips:
+        tags = hashtags_for(c)
+        entries.append({
+            "rank": c.rank,
+            "file": f"clip-{c.rank:02d}.mp4",
+            "cover": f"clip-{c.rank:02d}-cover.jpg",
+            "title": c.title,
+            "hook": c.hook,
+            "caption": c.caption,
+            "hashtags": tags,
+            "description": (c.caption + ("\n" + " ".join(tags) if tags else "")).strip(),
+            "start": round(c.start, 2), "end": round(c.end, 2),
+            "seconds": c.seconds, "score": c.score,
+        })
+    return entries
+
+
+def to_publish_json(clips: list[Clip], source_name: str = "transcript") -> str:
+    return json.dumps({"source": source_name, "clips": publish_entries(clips)},
+                      ensure_ascii=False, indent=2) + "\n"
+
+
+def to_publish_markdown(clips: list[Clip], source_name: str = "transcript") -> str:
+    lines = [f"# Publish pack — {source_name}", "",
+             "Copy-paste per clip: title, description, hashtags.", ""]
+    for e in publish_entries(clips):
+        lines += [f"## Clip {e['rank']} · {e['file']} · cover {e['cover']}",
+                  "", f"**Title:** {e['title']}", "",
+                  f"**Hook:** {e['hook']}", "",
+                  "**Description:**", "", e["description"], ""]
+    return "\n".join(lines)

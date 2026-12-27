@@ -48,7 +48,7 @@ def test_sidecar_and_doctor(tmp_path=None):
 
 def test_version_consistent():
     import clipforge
-    assert clipforge.__version__ == "0.4.2"
+    assert clipforge.__version__ == "0.5.0"
 
 
 def test_caption_style_not_frame_burying():

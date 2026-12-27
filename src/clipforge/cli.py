@@ -6,7 +6,10 @@ import sys
 from pathlib import Path
 
 from .core import parse_transcript, plan_clips
-from .exporters import to_markdown, to_json, to_csv, to_compilation_srt, to_html
+from .exporters import (to_markdown, to_json, to_csv, to_compilation_srt,
+                        to_html, to_publish_json, to_publish_markdown)
+
+VIDEO_EXTS = (".mp4", ".mov", ".mkv", ".webm", ".m4v")
 
 
 def find_sidecar_transcript(video: Path) -> Path | None:
@@ -39,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--top", type=int, default=5)
     p.add_argument("--min", type=float, default=15.0, help="min clip seconds")
     p.add_argument("--max", type=float, default=60.0, help="max clip seconds")
-    p.add_argument("--format", choices=["md", "json", "csv", "srt", "html"], default="md")
+    p.add_argument("--format", choices=["md", "json", "csv", "srt", "html", "publish"], default="md")
     p.add_argument("--min-score", type=float, default=0.0,
                    help="drop clips scoring below this")
     p.add_argument("--speaker-prefix", action="store_true",
@@ -71,6 +74,18 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--out", default="clips")
     g.add_argument("--vertical", choices=["none", "crop", "blur"], default="blur")
     g.add_argument("--no-captions", action="store_true")
+    b = sub.add_parser("batch", help="run go on every video in a folder "
+                                     "(sidecar transcript required, resumable)")
+    b.add_argument("folder", help="folder of videos, each with a same-name .srt/.json/.txt")
+    b.add_argument("--top", type=int, default=5)
+    b.add_argument("--min", type=float, default=15.0)
+    b.add_argument("--max", type=float, default=60.0)
+    b.add_argument("--min-score", type=float, default=0.0)
+    b.add_argument("--out", default="clips", help="output root; one subfolder per video")
+    b.add_argument("--vertical", choices=["none", "crop", "blur"], default="blur")
+    b.add_argument("--no-captions", action="store_true")
+    b.add_argument("--force", action="store_true",
+                   help="re-render even when a video's output already exists")
     sub.add_parser("doctor", help="check python / ffmpeg / whisper and report what works")
     sub.add_parser("mcp", help="run the MCP server on stdio")
     args = parser.parse_args(argv)
@@ -82,6 +97,42 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "doctor":
         print("\n".join(doctor_report()))
         return 0
+    if args.cmd == "batch":
+        folder = Path(args.folder)
+        if not folder.is_dir():
+            print(f"folder not found: {folder}", file=sys.stderr)
+            return 1
+        videos = sorted(v for v in folder.iterdir()
+                        if v.suffix.lower() in VIDEO_EXTS)
+        if not videos:
+            print(f"no videos ({', '.join(VIDEO_EXTS)}) in {folder}", file=sys.stderr)
+            return 1
+        done = skipped = failed = 0
+        for video in videos:
+            out_dir = Path(args.out) / video.stem
+            if not args.force and (out_dir / "publish.json").exists():
+                print(f"skip {video.name} (already done, --force to redo)")
+                skipped += 1
+                continue
+            if find_sidecar_transcript(video) is None:
+                print(f"skip {video.name} (no same-name .srt/.json/.txt transcript)")
+                skipped += 1
+                continue
+            argv = ["go", str(video), "--top", str(args.top),
+                    "--min", str(args.min), "--max", str(args.max),
+                    "--min-score", str(args.min_score),
+                    "--out", str(out_dir), "--vertical", args.vertical]
+            if args.no_captions:
+                argv.append("--no-captions")
+            print(f"== {video.name}")
+            if main(argv) == 0:
+                done += 1
+            else:
+                failed += 1
+                print(f"FAILED {video.name} (continuing)", file=sys.stderr)
+        print(f"batch: {done} done, {skipped} skipped, {failed} failed "
+              f"of {len(videos)} videos")
+        return 1 if failed else 0
     if args.cmd == "go":
         video = Path(args.video)
         if not video.exists():
@@ -144,13 +195,18 @@ def main(argv: list[str] | None = None) -> int:
         plan_path.write_text(to_markdown(clips, Path(args.input).name), encoding="utf-8")
         (Path(args.out) / "clip-plan.html").write_text(
             to_html(clips, Path(args.input).name), encoding="utf-8")
+        (Path(args.out) / "publish.md").write_text(
+            to_publish_markdown(clips, Path(args.input).name), encoding="utf-8")
+        (Path(args.out) / "publish.json").write_text(
+            to_publish_json(clips, Path(args.input).name), encoding="utf-8")
         for f in made:
             print(f"wrote {f}")
         print(f"wrote {plan_path}")
         return 0
     render = {"md": to_markdown, "json": to_json, "csv": to_csv,
-              "srt": to_compilation_srt, "html": to_html}[args.format]
-    if args.format in ("md", "json", "html"):
+              "srt": to_compilation_srt, "html": to_html,
+              "publish": to_publish_markdown}[args.format]
+    if args.format in ("md", "json", "html", "publish"):
         print(render(clips, Path(args.input).name))
     elif args.format == "srt":
         print(render(clips, speaker_prefix=args.speaker_prefix))
